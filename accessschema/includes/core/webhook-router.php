@@ -114,6 +114,29 @@ add_action(
 			)
 		);
 
+		// Grant one chronicle's player role to one account. Its own key; it can grant nothing else.
+		register_rest_route(
+			'access-schema/v1',
+			'/grant-player',
+			array(
+				'methods'             => 'POST',
+				'callback'            => 'accessSchema_api_grant_player',
+				'permission_callback' => 'accessSchema_api_player_grant_permission',
+				'args'                => array(
+					'email'          => array(
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_email',
+					),
+					'chronicle_slug' => array(
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+				),
+			)
+		);
+
 		// Check access
 		register_rest_route(
 			'access-schema/v1',
@@ -665,6 +688,82 @@ function accessSchema_api_grant_role( $request ) {
 		}
 	}
 
+	return rest_ensure_response( $response );
+}
+
+/**
+ * Authorize the player-grant route: only its own key opens it. The read-only and read-write keys do not, so a site that
+ * holds this key can grant player roles and nothing else.
+ *
+ * @param WP_REST_Request $request The current REST request object.
+ * @return true|WP_Error
+ */
+function accessSchema_api_player_grant_permission( $request ) {
+	if ( ! accessSchema_check_rate_limit( accessSchema_get_client_ip() ) ) {
+		return new WP_Error( 'rate_limited', 'Too many requests', array( 'status' => 429 ) );
+	}
+	$key = get_option( 'accessSchema_api_key_player_grant' );
+	if ( ! $key && defined( 'ACCESSSCHEMA_API_KEY_PLAYER_GRANT' ) ) {
+		$key = ACCESSSCHEMA_API_KEY_PLAYER_GRANT;
+	}
+	$sent = (string) $request->get_header( 'x-api-key' );
+	if ( '' === (string) $key || '' === $sent || ! hash_equals( (string) $key, $sent ) ) {
+		return new WP_Error( 'rest_forbidden', 'Invalid API key', array( 'status' => 403 ) );
+	}
+	return true;
+}
+
+/**
+ * Handle the REST API request to grant chronicle/<slug>/player to the account with an exact email.
+ *
+ * The role path is built here from the slug, so no other role can be named. The role must already exist in the tree, the
+ * account must exist and be able to read, and the role is added through the same function the admin screen uses
+ * (rules engine, audit log). Holding the role already is a success.
+ *
+ * @param WP_REST_Request $request The REST request with 'email' and 'chronicle_slug'.
+ * @return WP_REST_Response|WP_Error
+ */
+function accessSchema_api_grant_player( $request ) {
+	$params = $request->get_json_params();
+	$email  = sanitize_email( (string) ( $params['email'] ?? '' ) );
+	$slug   = strtolower( sanitize_text_field( (string) ( $params['chronicle_slug'] ?? '' ) ) );
+
+	if ( '' === $email || ! is_email( $email ) || ! preg_match( '/^[a-z0-9][a-z0-9-]{0,63}$/', $slug ) ) {
+		return new WP_Error( 'invalid_request', 'A valid email and a chronicle slug are required.', array( 'status' => 400 ) );
+	}
+
+	$role_path = 'chronicle/' . $slug . '/player';
+	if ( ! accessSchema_role_exists( $role_path ) ) {
+		return new WP_Error( 'no_such_role', 'That chronicle has no player role.', array( 'status' => 404 ) );
+	}
+
+	$user = get_user_by( 'email', $email );
+	if ( ! $user || ! user_can( $user->ID, 'read' ) ) {
+		return new WP_Error( 'no_such_user', 'No account has that email.', array( 'status' => 404 ) );
+	}
+
+	$response = array(
+		'email'     => $user->user_email,
+		'role_path' => $role_path,
+		'already'   => false,
+		'granted'   => false,
+	);
+	if ( in_array( $role_path, array_map( 'strval', (array) accessSchema_get_user_roles( $user->ID, false, false ) ), true ) ) {
+		$response['already'] = true;
+		$response['granted'] = true;
+		return rest_ensure_response( $response );
+	}
+
+	$response['granted'] = (bool) accessSchema_add_role( $user->ID, $role_path, 0 );
+	wp_cache_delete( 'api_user_roles_' . $user->ID, 'accessSchema' );
+
+	if ( ! $response['granted'] ) {
+		$denial = get_transient( 'accessSchema_grant_denial_' . $user->ID . '_' . md5( $role_path ) );
+		if ( $denial && is_array( $denial ) ) {
+			$response['reason'] = $denial['reason'] ?? '';
+			delete_transient( 'accessSchema_grant_denial_' . $user->ID . '_' . md5( $role_path ) );
+		}
+	}
 	return rest_ensure_response( $response );
 }
 
