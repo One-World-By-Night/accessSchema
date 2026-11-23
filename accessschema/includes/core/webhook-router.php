@@ -699,7 +699,8 @@ function accessSchema_api_grant_role( $request ) {
  * @return true|WP_Error
  */
 function accessSchema_api_player_grant_permission( $request ) {
-	if ( ! accessSchema_check_rate_limit( accessSchema_get_client_ip() ) ) {
+	// Its own allowance: a busy minute of role lookups from the same address must not refuse a grant, and the key still cannot be hammered.
+	if ( ! accessSchema_check_rate_limit( 'player-grant:' . accessSchema_get_client_ip() ) ) {
 		return new WP_Error( 'rate_limited', 'Too many requests', array( 'status' => 429 ) );
 	}
 	$key = get_option( 'accessSchema_api_key_player_grant' );
