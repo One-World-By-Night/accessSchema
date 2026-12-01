@@ -1,5 +1,9 @@
 # accessSchema — Version History
 
+## 2.6.1
+
+- A request that carries an email is matched by that email only. A player id or account id sent with it is ignored, so it can no longer pick another account's roles. Without an email, player id and then account id are used as before. Applies to the roles, grant, revoke and check routes.
+
 ## 2.5.8
 
 - Audit log records role changes only (added, removed, bulk-updated, created, updated, deleted, expired). It no longer writes a row for every API call, permission check, refusal or rate limit, which had grown one site's log to 2.9 million rows.

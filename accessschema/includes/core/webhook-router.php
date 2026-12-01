@@ -411,16 +411,20 @@ function accessSchema_track_resolve_path( string $path ): void {
 /**
  * Resolve a WordPress user from request parameters.
  *
- * Preferred: 'player_id' (stable across email changes). Falls back to 'id', then 'email'.
+ * A request that carries an 'email' is matched by that email only: accounts match email to email, and a 'player_id' or 'id'
+ * sent alongside it is ignored, so it can never pick another account. Without an email: 'player_id', then 'id'.
  *
- * @param array $params Associative array with optional 'player_id' (string), 'id' (int), or 'email' (string) keys.
+ * @param array $params Associative array with optional 'email' (string), 'player_id' (string) or 'id' (int) keys.
  * @return WP_User|null The resolved user object, or null if not found or invalid.
  */
 function accessSchema_resolve_user( $params ) {
 	$user = null;
 	$path = '';
 
-	if ( ! empty( $params['player_id'] ) ) {
+	if ( ! empty( $params['email'] ) ) {
+		$path = 'by_email';
+		$user = get_user_by( 'email', sanitize_email( $params['email'] ) );
+	} elseif ( ! empty( $params['player_id'] ) ) {
 		$path  = 'by_player_id';
 		$pid   = sanitize_text_field( $params['player_id'] );
 		$users = get_users( array(
@@ -433,9 +437,6 @@ function accessSchema_resolve_user( $params ) {
 	} elseif ( ! empty( $params['id'] ) ) {
 		$path = 'by_id';
 		$user = get_user_by( 'id', absint( $params['id'] ) );
-	} elseif ( ! empty( $params['email'] ) ) {
-		$path = 'by_email';
-		$user = get_user_by( 'email', sanitize_email( $params['email'] ) );
 	} else {
 		return null;
 	}
