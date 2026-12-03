@@ -7,7 +7,7 @@
 	"accounts": {
 		"archie": "Dana Whitfield, site admin"
 	},
-	"notes": "Captured from the help sandbox (~/owbn/_localwp-oat/help) after seed-cc-shots.php and seed-asc-shots.php: made-up roles and holders, sandbox-only keys. The plugin's screens are English-only, so the Portuguese pages reuse these images with Portuguese alt text.",
+	"notes": "Captured from the help sandbox (~/owbn/_sandboxes/_localwp-oat/help) after seed-cc-shots.php and seed-asc-shots.php: made-up roles and holders, sandbox-only keys. The plugin's screens are English-only, so the Portuguese pages reuse these images with Portuguese alt text.",
 	"pages": {
 		"roles": [
 			{
